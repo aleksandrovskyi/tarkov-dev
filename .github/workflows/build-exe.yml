@@ -32,17 +32,23 @@ jobs:
           npm init -y
           npm install --save-dev electron @electron/packager
           @'
-          const { app, BrowserWindow } = require('electron');
+          const { app, BrowserWindow, session } = require('electron');
           const http = require('http');
+          const https = require('https');
           const fs = require('fs');
           const path = require('path');
 
           const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
           const server = http.createServer((req, res) => {
-            let urlPath = req.url.split('?')[0];
+            const urlPath = decodeURIComponent(req.url.split('?').shift());
             let filePath = path.join(__dirname, 'build', urlPath === '/' ? 'index.html' : urlPath);
             if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+              if (path.extname(urlPath)) {
+                res.writeHead(404);
+                res.end();
+                return;
+              }
               filePath = path.join(__dirname, 'build', 'index.html');
             }
             const ext = path.extname(filePath).toLowerCase();
@@ -57,6 +63,25 @@ jobs:
           });
 
           app.whenReady().then(() => {
+            const cacheDir = path.join(path.dirname(app.getPath('exe')), 'offline-cache');
+            if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+
+            session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev*'] }, (details, callback) => {
+              const hash = Buffer.from(details.url).toString('base64url');
+              const cachedFile = path.join(cacheDir, hash);
+              if (fs.existsSync(cachedFile)) {
+                callback({ redirectURL: 'file://' + cachedFile.replace(/\\/g, '/') });
+              } else {
+                https.get(details.url, (resp) => {
+                  if (resp.statusCode === 200) {
+                    const file = fs.createWriteStream(cachedFile);
+                    resp.pipe(file);
+                  }
+                }).on('error', () => {});
+                callback({});
+              }
+            });
+
             server.listen(0, '127.0.0.1', () => {
               const port = server.address().port;
               const win = new BrowserWindow({ width: 1280, height: 800, title: 'Tarkov.dev Offline', autoHideMenuBar: true });
