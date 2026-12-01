@@ -26,8 +26,8 @@ jobs:
 
       - name: Create Electron wrapper and package EXE
         run: |
-          mkdir electron-app
-          Copy-Item -Path "build\*" -Destination "electron-app\build" -Recurse
+          New-Item -ItemType Directory -Force -Path "electron-app\build"
+          Copy-Item -Path "build\*" -Destination "electron-app\build\" -Recurse -Force
           cd electron-app
           npm init -y
           npm install --save-dev electron electron-packager
@@ -40,7 +40,7 @@ jobs:
           const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
           const server = http.createServer((req, res) => {
-            let urlPath = req.url.split('?')[0];
+            let urlPath = req.url.split('?');
             let filePath = path.join(__dirname, 'build', urlPath === '/' ? 'index.html' : urlPath);
             if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
               filePath = path.join(__dirname, 'build', 'index.html');
