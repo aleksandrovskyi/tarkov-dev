@@ -35,6 +35,7 @@ jobs:
           const { app, BrowserWindow, session } = require('electron');
           const http = require('http');
           const https = require('https');
+          const crypto = require('crypto');
           const fs = require('fs');
           const path = require('path');
 
@@ -43,10 +44,54 @@ jobs:
           let cacheDir = '';
 
           const server = http.createServer((req, res) => {
+            if (req.url.startsWith('/_api_cache')) {
+              let body = '';
+              req.on('data', chunk => { body += chunk; });
+              req.on('end', () => {
+                const hash = crypto.createHash('sha256').update(body).digest('hex');
+                const cachedFile = path.join(cacheDir, 'api_' + hash + '.json');
+
+                const options = {
+                  hostname: 'api.tarkov.dev',
+                  port: 443,
+                  path: '/graphql',
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+                };
+
+                const proxyReq = https.request(options, (proxyRes) => {
+                  let respData = [];
+                  proxyRes.on('data', chunk => respData.push(chunk));
+                  proxyRes.on('end', () => {
+                    const buffer = Buffer.concat(respData);
+                    if (proxyRes.statusCode === 200) {
+                      fs.writeFileSync(cachedFile, buffer);
+                    }
+                    res.writeHead(proxyRes.statusCode, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(buffer);
+                  });
+                });
+
+                proxyReq.on('error', () => {
+                  if (fs.existsSync(cachedFile)) {
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(fs.readFileSync(cachedFile));
+                  } else {
+                    res.writeHead(502);
+                    res.end('{}');
+                  }
+                });
+
+                proxyReq.write(body);
+                proxyReq.end();
+              });
+              return;
+            }
+
             if (req.url.startsWith('/_proxy/')) {
               const targetUrl = decodeURIComponent(req.url.slice(8));
-              const hash = Buffer.from(targetUrl).toString('base64url');
-              const cachedFile = path.join(cacheDir, hash);
+              const hash = crypto.createHash('sha256').update(targetUrl).digest('hex');
+              const cachedFile = path.join(cacheDir, 'asset_' + hash);
 
               if (fs.existsSync(cachedFile)) {
                 fs.createReadStream(cachedFile).pipe(res);
@@ -88,7 +133,17 @@ jobs:
             res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream' });
             if (ext === '.html') {
               let html = fs.readFileSync(filePath, 'utf8');
-              html = html.replace('<head>', '<head><script>window.process={env:{NODE_ENV:"production"}};</script>');
+              const injectScript = `<script>
+                window.process={env:{NODE_ENV:"production"}};
+                const origFetch = window.fetch;
+                window.fetch = function(url, opts) {
+                  if (typeof url === 'string' && url.includes('api.tarkov.dev/graphql')) {
+                    return origFetch('/_api_cache', opts);
+                  }
+                  return origFetch(url, opts);
+                };
+              </script>`;
+              html = html.replace('<head>', '<head>' + injectScript);
               res.end(html);
             } else {
               fs.createReadStream(filePath).pipe(res);
