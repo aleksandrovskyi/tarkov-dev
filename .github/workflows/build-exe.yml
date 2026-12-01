@@ -1,0 +1,42 @@
+name: Build Tarkov Offline EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies and build web app
+        run: |
+          pnpm install
+          pnpm run build
+
+      - name: Setup Rust for Tauri
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Initialize and build Tauri EXE
+        run: |
+          pnpm add -D @tauri-apps/cli@latest
+          pnpm tauri init --app-name "TarkovOffline" --window-title "Tarkov.dev Offline" --dist-dir "../build" --dev-path "http://localhost:3000" --ci
+          pnpm tauri build --bundles none
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkovOffline-Windows
+          path: src-tauri/target/release/TarkovOffline.exe
