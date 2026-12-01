@@ -40,7 +40,36 @@ jobs:
 
           const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
+          let cacheDir = '';
+
           const server = http.createServer((req, res) => {
+            if (req.url.startsWith('/_proxy/')) {
+              const targetUrl = decodeURIComponent(req.url.slice(8));
+              const hash = Buffer.from(targetUrl).toString('base64url');
+              const cachedFile = path.join(cacheDir, hash);
+
+              if (fs.existsSync(cachedFile)) {
+                fs.createReadStream(cachedFile).pipe(res);
+                return;
+              }
+
+              https.get(targetUrl, (resp) => {
+                if (resp.statusCode === 200) {
+                  res.writeHead(200, { 'Content-Type': resp.headers['content-type'] || 'application/octet-stream', 'Access-Control-Allow-Origin': '*' });
+                  const file = fs.createWriteStream(cachedFile);
+                  resp.pipe(file);
+                  resp.pipe(res);
+                } else {
+                  res.writeHead(resp.statusCode || 404);
+                  res.end();
+                }
+              }).on('error', () => {
+                res.writeHead(502);
+                res.end();
+              });
+              return;
+            }
+
             const urlPath = decodeURIComponent(req.url.split('?').shift());
             let filePath = path.join(__dirname, 'build', urlPath === '/' ? 'index.html' : urlPath);
             if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
@@ -63,27 +92,16 @@ jobs:
           });
 
           app.whenReady().then(() => {
-            const cacheDir = path.join(path.dirname(app.getPath('exe')), 'offline-cache');
+            cacheDir = path.join(path.dirname(app.getPath('exe')), 'offline-cache');
             if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-
-            session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev*'] }, (details, callback) => {
-              const hash = Buffer.from(details.url).toString('base64url');
-              const cachedFile = path.join(cacheDir, hash);
-              if (fs.existsSync(cachedFile)) {
-                callback({ redirectURL: 'file://' + cachedFile.replace(/\\/g, '/') });
-              } else {
-                https.get(details.url, (resp) => {
-                  if (resp.statusCode === 200) {
-                    const file = fs.createWriteStream(cachedFile);
-                    resp.pipe(file);
-                  }
-                }).on('error', () => {});
-                callback({});
-              }
-            });
 
             server.listen(0, '127.0.0.1', () => {
               const port = server.address().port;
+
+              session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev*'] }, (details, callback) => {
+                callback({ redirectURL: `http://127.0.0.1:${port}/_proxy/${encodeURIComponent(details.url)}` });
+              });
+
               const win = new BrowserWindow({ width: 1280, height: 800, title: 'Tarkov.dev Offline', autoHideMenuBar: true });
               win.loadURL(`http://127.0.0.1:${port}`);
             });
