@@ -30,8 +30,8 @@ jobs:
       - name: Initialize and build Tauri EXE
         run: |
           pnpm add -D @tauri-apps/cli@latest
-          pnpm tauri init --app-name "TarkovOffline" --window-title "Tarkov.dev Offline" --dist-dir "../build" --dev-path "http://localhost:3000" --ci
-          pnpm tauri build --bundles none
+          pnpm tauri init --app-name "TarkovOffline" --window-title "Tarkov.dev Offline" --frontend-dist "../build" --dev-url "http://localhost:3000" --ci
+          pnpm tauri build --no-bundle
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
