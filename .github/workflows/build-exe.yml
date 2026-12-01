@@ -47,7 +47,13 @@ jobs:
             }
             const ext = path.extname(filePath).toLowerCase();
             res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream' });
-            fs.createReadStream(filePath).pipe(res);
+            if (ext === '.html') {
+              let html = fs.readFileSync(filePath, 'utf8');
+              html = html.replace('<head>', '<head><script>window.process={env:{NODE_ENV:"production"}};</script>');
+              res.end(html);
+            } else {
+              fs.createReadStream(filePath).pipe(res);
+            }
           });
 
           app.whenReady().then(() => {
