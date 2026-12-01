@@ -31,6 +31,7 @@ jobs:
         run: |
           pnpm add -D @tauri-apps/cli@latest
           pnpm tauri init --app-name "TarkovOffline" --window-title "Tarkov.dev Offline" --frontend-dist "../build" --dev-url "http://localhost:3000" --ci
+          (Get-Content src-tauri/tauri.conf.json) -replace 'com.tauri.dev', 'com.tarkov.offline' | Set-Content src-tauri/tauri.conf.json
           pnpm tauri build --no-bundle
 
       - name: Upload EXE artifact
