@@ -24,19 +24,46 @@ jobs:
           pnpm install
           pnpm run build
 
-      - name: Setup Rust for Tauri
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Initialize and build Tauri EXE
+      - name: Create Electron wrapper and package EXE
         run: |
-          pnpm add -D @tauri-apps/cli@latest
-          pnpm tauri init --app-name "TarkovOffline" --window-title "Tarkov.dev Offline" --frontend-dist "../build" --dev-url "http://localhost:3000" --ci
-          (Get-Content src-tauri/tauri.conf.json) -replace 'com.tauri.dev', 'com.tarkov.offline' -replace '"csp": null', '"csp": null, "assetProtocol": {"enable": true, "scope": ["**"]}' | Set-Content src-tauri/tauri.conf.json
-          pnpm tauri add localhost
-          pnpm tauri build --no-bundle
+          mkdir electron-app
+          Copy-Item -Path "build\*" -Destination "electron-app\build" -Recurse
+          cd electron-app
+          npm init -y
+          npm install --save-dev electron electron-packager
+          @'
+          const { app, BrowserWindow } = require('electron');
+          const http = require('http');
+          const fs = require('fs');
+          const path = require('path');
+
+          const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
+
+          const server = http.createServer((req, res) => {
+            let urlPath = req.url.split('?')[0];
+            let filePath = path.join(__dirname, 'build', urlPath === '/' ? 'index.html' : urlPath);
+            if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+              filePath = path.join(__dirname, 'build', 'index.html');
+            }
+            const ext = path.extname(filePath).toLowerCase();
+            res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream' });
+            fs.createReadStream(filePath).pipe(res);
+          });
+
+          app.whenReady().then(() => {
+            server.listen(0, '127.0.0.1', () => {
+              const port = server.address().port;
+              const win = new BrowserWindow({ width: 1280, height: 800, title: 'Tarkov.dev Offline', autoHideMenuBar: true });
+              win.loadURL(`http://127.0.0.1:${port}`);
+            });
+          });
+
+          app.on('window-all-closed', () => { server.close(); app.quit(); });
+          '@ | Set-Content -Path "main.js" -Encoding UTF8
+          npx electron-packager . TarkovOffline --platform=win32 --arch=x64 --out=dist --overwrite
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: TarkovOffline-Windows
-          path: src-tauri/target/release/*.exe
+          path: electron-app/dist/TarkovOffline-win32-x64/
