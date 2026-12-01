@@ -98,7 +98,7 @@ jobs:
             server.listen(0, '127.0.0.1', () => {
               const port = server.address().port;
 
-              session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev*'] }, (details, callback) => {
+              session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev/*'] }, (details, callback) => {
                 callback({ redirectURL: `http://127.0.0.1:${port}/_proxy/${encodeURIComponent(details.url)}` });
               });
 
