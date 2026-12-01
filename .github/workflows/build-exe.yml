@@ -62,6 +62,13 @@ jobs:
                 const dataFile = path.join(cacheDir, 'data_' + hash);
                 const metaFile = path.join(cacheDir, 'meta_' + hash + '.json');
 
+                if (req.method === 'GET' && fs.existsSync(dataFile) && fs.existsSync(metaFile)) {
+                  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+                  res.writeHead(200, { 'Content-Type': meta.contentType, 'Access-Control-Allow-Origin': '*' });
+                  fs.createReadStream(dataFile).pipe(res);
+                  return;
+                }
+
                 const parsedTarget = new URL(targetUrl);
                 const options = {
                   hostname: parsedTarget.hostname,
@@ -156,8 +163,8 @@ jobs:
             server.listen(0, '127.0.0.1', () => {
               const port = server.address().port;
 
-              session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://tarkov.dev/*', 'https://tarkov.dev/*'] }, (details, callback) => {
-                if (details.resourceType === 'image' || details.resourceType === 'media' || details.resourceType === 'font') {
+              session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://*/*'] }, (details, callback) => {
+                if (details.url.includes('tarkov.dev') && (details.resourceType === 'image' || details.resourceType === 'media' || details.resourceType === 'font')) {
                   callback({ redirectURL: `http://127.0.0.1:${port}/_universal_proxy?url=${encodeURIComponent(details.url)}` });
                 } else {
                   callback({});
