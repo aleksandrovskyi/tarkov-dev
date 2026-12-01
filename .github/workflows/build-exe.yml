@@ -70,7 +70,11 @@ jobs:
               return;
             }
 
-            const urlPath = decodeURIComponent(req.url.split('?').shift());
+            let urlPath = decodeURIComponent(req.url.split('?').shift());
+            if (urlPath.includes('/undefined/')) {
+              urlPath = '/' + urlPath.split('/undefined/').pop();
+            }
+
             let filePath = path.join(__dirname, 'build', urlPath === '/' ? 'index.html' : urlPath);
             if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
               if (path.extname(urlPath)) {
